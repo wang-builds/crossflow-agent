@@ -1,5 +1,5 @@
 app:
-  description: CrossFlow-Agent 跨境 ERP 订单对账、毛利风控与飞书告警自动工单工作流
+  description: CrossFlow-Agent 跨境 ERP 订单对账、毛利风控与飞书告警自动工单工作流（Dify Workflow DSL 0.1.5）
   icon: layers
   icon_background: '#EFF4FF'
   mode: workflow
@@ -7,72 +7,159 @@ app:
 kind: app
 version: 0.1.5
 workflow:
+  environment_variables: []
+  features:
+    file_upload:
+      enabled: false
   graph:
     edges:
       - id: e1
         source: start_node
+        sourceHandle: source
         target: sql_reconcile_node
+        targetHandle: target
+        type: custom
       - id: e2
         source: sql_reconcile_node
+        sourceHandle: source
         target: risk_branch_node
+        targetHandle: target
+        type: custom
       - id: e3
         source: risk_branch_node
-        sourceHandle: 'true'
+        sourceHandle: case_has_risk
         target: llm_ticket_node
+        targetHandle: target
+        type: custom
       - id: e4
         source: llm_ticket_node
+        sourceHandle: source
         target: feishu_webhook_node
+        targetHandle: target
+        type: custom
       - id: e5
         source: feishu_webhook_node
+        sourceHandle: source
         target: end_node
+        targetHandle: target
+        type: custom
       - id: e6
         source: risk_branch_node
         sourceHandle: 'false'
         target: end_node
+        targetHandle: target
+        type: custom
     nodes:
       - id: start_node
+        position: { x: 80, y: 240 }
+        type: custom
         data:
           type: start
-          title: 接收 ERP 订单/库存/物流账单
+          title: 接收 ERP 订单 JSON 与飞书 Webhook
           variables:
-            - variable: orders_csv_url
-              label: ERP 订单导出地址
-              type: text-input
+            - variable: orders_json
+              label: ERP 导出订单 JSON 字符串
+              type: paragraph
               required: true
             - variable: feishu_webhook
-              label: 飞书机器人 Webhook
+              label: 飞书群机器人 Webhook 地址
               type: text-input
               required: true
       - id: sql_reconcile_node
+        position: { x: 380, y: 240 }
+        type: custom
         data:
           type: code
-          title: 确定性 SQL 6 维风控对账引擎
+          title: Python 规则对账与重复单检查
           code_language: python3
-          desc: 校验重复导单、SKU 缺失、毛利倒挂、运费虚高、超卖断货与汇差偏差
+          variables:
+            - variable: orders_json
+              value_selector: [start_node, orders_json]
+          outputs:
+            findings_count:
+              type: number
+            findings_json:
+              type: string
+          code: |
+            import json
+            def main(orders_json: str) -> dict:
+                rows = json.loads(orders_json) if orders_json else []
+                seen = {}
+                findings = []
+                for row in rows:
+                    oid = str(row.get("order_id", "")).strip()
+                    seen[oid] = seen.get(oid, 0) + 1
+                    if seen[oid] == 2:
+                        findings.append({"rule": "R5_DUP_ORDER", "order_id": oid, "detail": "重复导单风险"})
+                    if float(row.get("profit", 0)) < 0:
+                        findings.append({"rule": "R2_MARGIN_ALERT", "order_id": oid, "detail": "毛利倒挂"})
+                return {"findings_count": len(findings), "findings_json": json.dumps(findings, ensure_ascii=False)}
       - id: risk_branch_node
+        position: { x: 680, y: 240 }
+        type: custom
         data:
           type: if-else
-          title: 判断是否检出异常项
-          conditions:
-            - variable_selector: [sql_reconcile_node, findings_count]
-              comparison_operator: '>'
-              value: '0'
+          title: 判断是否存在异常单
+          cases:
+            - case_id: case_has_risk
+              id: case_has_risk
+              logical_operator: and
+              conditions:
+                - id: cond_1
+                  varType: number
+                  variable_selector: [sql_reconcile_node, findings_count]
+                  comparison_operator: '>'
+                  value: '0'
       - id: llm_ticket_node
+        position: { x: 980, y: 180 }
+        type: custom
         data:
           type: llm
-          title: AI 生成结构化处置工单与英文申诉草稿
+          title: AI 整理飞书中文处置建议
+          model:
+            provider: openai
+            name: gpt-4o-mini
+            mode: chat
+            completion_params:
+              temperature: 0.1
+          context:
+            enabled: false
+          vision:
+            enabled: false
           prompt_template:
-            - role: system
-              text: 你是资深跨境电商 ERP 实施与供应链风控专员。仅依据上游确定性对账 JSON 输出飞书可执行处置清单与承运商复称英文邮件，严禁捏造未出现的订单号或金额。
-            - role: user
+            - id: sys_1
+              role: system
+              text: 你是跨境电商 ERP 运维专员。仅根据输入异常 JSON 整理简洁的飞书群排查清单，严禁编造不存在的订单号或金额。
+            - id: usr_1
+              role: user
               text: '{{#sql_reconcile_node.findings_json#}}'
       - id: feishu_webhook_node
+        position: { x: 1280, y: 180 }
+        type: custom
         data:
           type: http-request
-          title: 推送飞书群交互告警卡片
-          method: POST
+          title: 推送飞书群告警卡片
+          method: post
           url: '{{#start_node.feishu_webhook#}}'
+          authorization:
+            type: no-auth
+          headers: 'Content-Type:application/json'
+          params: ''
+          body:
+            type: raw-text
+            data: '{"msg_type":"text","content":{"text":"CrossFlow 异常告警：\n{{#llm_ticket_node.text#}}"}}'
+          timeout:
+            connect: 10
+            read: 30
+            write: 30
       - id: end_node
+        position: { x: 1580, y: 240 }
+        type: custom
         data:
           type: end
-          title: 输出汇总报表与止损金额
+          title: 输出巡检结果
+          outputs:
+            - variable: findings_count
+              value_selector: [sql_reconcile_node, findings_count]
+            - variable: findings_json
+              value_selector: [sql_reconcile_node, findings_json]

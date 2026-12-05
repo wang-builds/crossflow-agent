@@ -15,69 +15,96 @@
     },
     {
       "id": "2",
-      "name": "拉取领星/聚水潭订单与物流账单",
+      "name": "调用 CrossFlow 本地 SQL 对账服务",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [480, 300],
+      "position": [520, 300],
       "parameters": {
         "method": "POST",
-        "url": "https://erp-gateway.example.com/api/v1/orders/export"
+        "url": "http://127.0.0.1:8787/api/reconcile",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
       }
     },
     {
       "id": "3",
-      "name": "调用 CrossFlow 确定性 SQL 对账引擎",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [740, 300],
-      "parameters": {
-        "method": "POST",
-        "url": "http://127.0.0.1:8787/api/reconcile",
-        "sendBody": true
-      }
-    },
-    {
-      "id": "4",
-      "name": "过滤高危/致命异常",
+      "name": "判断是否存在异常订单",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [980, 300],
+      "position": [800, 300],
       "parameters": {
         "conditions": {
-          "number": [{ "value1": "={{$json.summary.findings_count}}", "operation": "larger", "value2": 0 }]
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-findings-gt-0",
+              "leftValue": "={{ $json.summary.findings_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
         }
       }
     },
     {
-      "id": "5",
+      "id": "4",
       "name": "写入飞书多维表格异常台账",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1240, 220],
+      "position": [1100, 220],
       "parameters": {
         "method": "POST",
-        "url": "https://open.feishu.cn/open-apis/bitable/v1/apps/{{$env.FEISHU_APP_TOKEN}}/tables/{{$env.FEISHU_TABLE_ID}}/records"
+        "url": "={{ 'https://open.feishu.cn/open-apis/bitable/v1/apps/' + $env.FEISHU_APP_TOKEN + '/tables/' + $env.FEISHU_TABLE_ID + '/records' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "={{ 'Bearer ' + $env.FEISHU_TENANT_TOKEN }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ fields: { '异常数': $json.summary.findings_count, '预计止损USD': $json.summary.estimated_loss_usd } }) }}"
       }
     },
     {
-      "id": "6",
+      "id": "5",
       "name": "推送飞书运维群交互告警卡片",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1240, 380],
+      "position": [1100, 380],
       "parameters": {
         "method": "POST",
-        "url": "={{$env.FEISHU_BOT_WEBHOOK}}",
+        "url": "={{ $env.FEISHU_BOT_WEBHOOK }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
         "sendBody": true,
-        "jsonBody": "={{JSON.stringify($json.feishu_card_payload)}}"
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.feishu_card_payload) }}"
       }
     }
   ],
   "connections": {
-    "每日 09:00 / 18:00 定时巡检": { "main": [[{ "node": "拉取领星/聚水潭订单与物流账单", "type": "main", "index": 0 }]] },
-    "拉取领星/聚水潭订单与物流账单": { "main": [[{ "node": "调用 CrossFlow 确定性 SQL 对账引擎", "type": "main", "index": 0 }]] },
-    "调用 CrossFlow 确定性 SQL 对账引擎": { "main": [[{ "node": "过滤高危/致命异常", "type": "main", "index": 0 }]] },
-    "过滤高危/致命异常": {
+    "每日 09:00 / 18:00 定时巡检": {
+      "main": [[{ "node": "调用 CrossFlow 本地 SQL 对账服务", "type": "main", "index": 0 }]]
+    },
+    "调用 CrossFlow 本地 SQL 对账服务": {
+      "main": [[{ "node": "判断是否存在异常订单", "type": "main", "index": 0 }]]
+    },
+    "判断是否存在异常订单": {
       "main": [
         [
           { "node": "写入飞书多维表格异常台账", "type": "main", "index": 0 },

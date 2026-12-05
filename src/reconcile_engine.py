@@ -181,10 +181,11 @@ class CrossFlowEngine:
         cur = conn.cursor()
         findings: List[AuditFinding] = []
 
-        # R5a: Duplicate order IDs imported into ERP
+        # R5a: Duplicate order IDs imported into ERP (ANSI / MySQL ONLY_FULL_GROUP_BY safe)
         dup_rows = cur.execute(
             """
-            SELECT order_id, channel, sku, COUNT(*) AS cnt, SUM(settled_usd) AS total_usd
+            SELECT order_id, MIN(channel) AS channel, MIN(sku) AS sku,
+                   COUNT(*) AS cnt, SUM(settled_usd) AS total_usd
             FROM orders
             GROUP BY order_id
             HAVING COUNT(*) > 1
@@ -208,10 +209,10 @@ class CrossFlowEngine:
                 )
             )
 
-        # R1: Missing SKU mapping in ERP master catalog
+        # R1: Missing SKU mapping in ERP master catalog (ANSI / MySQL ONLY_FULL_GROUP_BY safe)
         missing_sku_rows = cur.execute(
             """
-            SELECT o.order_id, o.channel, o.sku, o.settled_usd
+            SELECT o.order_id, MIN(o.channel) AS channel, o.sku, MIN(o.settled_usd) AS settled_usd
             FROM orders o
             LEFT JOIN sku_catalog s ON o.sku = s.sku
             WHERE s.sku IS NULL
@@ -233,19 +234,22 @@ class CrossFlowEngine:
                 )
             )
 
-        # Joined reconciliation for distinct orders with valid SKU
+        # Joined reconciliation for distinct orders with valid SKU (ANSI ROW_NUMBER deduplication)
         joined_rows = cur.execute(
             """
+            WITH dedup_orders AS (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY row_num ASC) AS rn
+                FROM orders
+            )
             SELECT
                 o.order_id, o.channel, o.sku, o.qty, o.currency,
                 o.gross_amount, o.platform_fee, o.settled_usd, o.status, o.warehouse,
                 s.product_name, s.unit_cost_usd, s.std_ship_usd, s.available_stock, s.daily_velocity,
                 l.carrier, l.actual_ship_usd, l.dispatch_status
-            FROM (
-                SELECT * FROM orders GROUP BY order_id
-            ) o
+            FROM dedup_orders o
             LEFT JOIN sku_catalog s ON o.sku = s.sku
             LEFT JOIN logistics_bills l ON o.order_id = l.order_id
+            WHERE o.rn = 1
             ORDER BY o.row_num ASC
             """
         ).fetchall()
@@ -349,17 +353,21 @@ class CrossFlowEngine:
                         )
                     )
 
-        # R4: Oversell / Low Stock Alert (aggregated by SKU)
+        # R4: Oversell / Low Stock Alert (aggregated by SKU, ANSI / MySQL ONLY_FULL_GROUP_BY safe)
         stock_rows = cur.execute(
             """
+            WITH dedup_orders AS (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY row_num ASC) AS rn
+                FROM orders
+            )
             SELECT
                 s.sku, s.product_name, s.available_stock, s.daily_velocity,
                 SUM(CASE WHEN o.status != 'REFUNDED' THEN o.qty ELSE 0 END) AS demanded_qty,
                 MIN(o.channel) AS sample_channel,
                 MIN(o.order_id) AS sample_order_id
             FROM sku_catalog s
-            JOIN (SELECT * FROM orders GROUP BY order_id) o ON s.sku = o.sku
-            GROUP BY s.sku
+            JOIN dedup_orders o ON s.sku = o.sku AND o.rn = 1
+            GROUP BY s.sku, s.product_name, s.available_stock, s.daily_velocity
             """
         ).fetchall()
         for r in stock_rows:
