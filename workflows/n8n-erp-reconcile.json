@@ -73,7 +73,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ fields: { '异常数': $json.summary.findings_count, '预计止损USD': $json.summary.estimated_loss_usd } }) }}"
+        "jsonBody": "={{ JSON.stringify({ fields: { '异常数': $json.summary.findings_count, '预计止损USD': $json.summary.protected_loss_usd } }) }}"
       }
     },
     {
