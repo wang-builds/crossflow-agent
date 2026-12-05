@@ -1,0 +1,78 @@
+app:
+  description: CrossFlow-Agent 跨境 ERP 订单对账、毛利风控与飞书告警自动工单工作流
+  icon: layers
+  icon_background: '#EFF4FF'
+  mode: workflow
+  name: CrossFlow-ERP-Reconcile-Agent
+kind: app
+version: 0.1.5
+workflow:
+  graph:
+    edges:
+      - id: e1
+        source: start_node
+        target: sql_reconcile_node
+      - id: e2
+        source: sql_reconcile_node
+        target: risk_branch_node
+      - id: e3
+        source: risk_branch_node
+        sourceHandle: 'true'
+        target: llm_ticket_node
+      - id: e4
+        source: llm_ticket_node
+        target: feishu_webhook_node
+      - id: e5
+        source: feishu_webhook_node
+        target: end_node
+      - id: e6
+        source: risk_branch_node
+        sourceHandle: 'false'
+        target: end_node
+    nodes:
+      - id: start_node
+        data:
+          type: start
+          title: 接收 ERP 订单/库存/物流账单
+          variables:
+            - variable: orders_csv_url
+              label: ERP 订单导出地址
+              type: text-input
+              required: true
+            - variable: feishu_webhook
+              label: 飞书机器人 Webhook
+              type: text-input
+              required: true
+      - id: sql_reconcile_node
+        data:
+          type: code
+          title: 确定性 SQL 6 维风控对账引擎
+          code_language: python3
+          desc: 校验重复导单、SKU 缺失、毛利倒挂、运费虚高、超卖断货与汇差偏差
+      - id: risk_branch_node
+        data:
+          type: if-else
+          title: 判断是否检出异常项
+          conditions:
+            - variable_selector: [sql_reconcile_node, findings_count]
+              comparison_operator: '>'
+              value: '0'
+      - id: llm_ticket_node
+        data:
+          type: llm
+          title: AI 生成结构化处置工单与英文申诉草稿
+          prompt_template:
+            - role: system
+              text: 你是资深跨境电商 ERP 实施与供应链风控专员。仅依据上游确定性对账 JSON 输出飞书可执行处置清单与承运商复称英文邮件，严禁捏造未出现的订单号或金额。
+            - role: user
+              text: '{{#sql_reconcile_node.findings_json#}}'
+      - id: feishu_webhook_node
+        data:
+          type: http-request
+          title: 推送飞书群交互告警卡片
+          method: POST
+          url: '{{#start_node.feishu_webhook#}}'
+      - id: end_node
+        data:
+          type: end
+          title: 输出汇总报表与止损金额

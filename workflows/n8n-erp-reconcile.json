@@ -1,0 +1,89 @@
+{
+  "name": "CrossFlow-Agent — 跨境多平台 ERP 定时对账与飞书告警",
+  "nodes": [
+    {
+      "id": "1",
+      "name": "每日 09:00 / 18:00 定时巡检",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 9,18 * * *" }]
+        }
+      }
+    },
+    {
+      "id": "2",
+      "name": "拉取领星/聚水潭订单与物流账单",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://erp-gateway.example.com/api/v1/orders/export"
+      }
+    },
+    {
+      "id": "3",
+      "name": "调用 CrossFlow 确定性 SQL 对账引擎",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [740, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8787/api/reconcile",
+        "sendBody": true
+      }
+    },
+    {
+      "id": "4",
+      "name": "过滤高危/致命异常",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [980, 300],
+      "parameters": {
+        "conditions": {
+          "number": [{ "value1": "={{$json.summary.findings_count}}", "operation": "larger", "value2": 0 }]
+        }
+      }
+    },
+    {
+      "id": "5",
+      "name": "写入飞书多维表格异常台账",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1240, 220],
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.feishu.cn/open-apis/bitable/v1/apps/{{$env.FEISHU_APP_TOKEN}}/tables/{{$env.FEISHU_TABLE_ID}}/records"
+      }
+    },
+    {
+      "id": "6",
+      "name": "推送飞书运维群交互告警卡片",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1240, 380],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.FEISHU_BOT_WEBHOOK}}",
+        "sendBody": true,
+        "jsonBody": "={{JSON.stringify($json.feishu_card_payload)}}"
+      }
+    }
+  ],
+  "connections": {
+    "每日 09:00 / 18:00 定时巡检": { "main": [[{ "node": "拉取领星/聚水潭订单与物流账单", "type": "main", "index": 0 }]] },
+    "拉取领星/聚水潭订单与物流账单": { "main": [[{ "node": "调用 CrossFlow 确定性 SQL 对账引擎", "type": "main", "index": 0 }]] },
+    "调用 CrossFlow 确定性 SQL 对账引擎": { "main": [[{ "node": "过滤高危/致命异常", "type": "main", "index": 0 }]] },
+    "过滤高危/致命异常": {
+      "main": [
+        [
+          { "node": "写入飞书多维表格异常台账", "type": "main", "index": 0 },
+          { "node": "推送飞书运维群交互告警卡片", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  }
+}

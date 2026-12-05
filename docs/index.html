@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CrossFlow-Agent — 跨境 ERP 多平台对账与 AI 告警控制台</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-subtle: #f1f4f8;
+      --border: #dce2ea;
+      --text: #111827;
+      --text-secondary: #4b5563;
+      --accent: #0f4c81;
+      --accent-soft: #e8f1fa;
+      --critical: #b91c1c;
+      --critical-bg: #fef2f2;
+      --high: #b45309;
+      --high-bg: #fffbeb;
+      --medium: #1d4ed8;
+      --medium-bg: #eff6ff;
+      --ok: #047857;
+      --ok-bg: #ecfdf5;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    ::selection { background: var(--accent-soft); color: var(--accent); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 8px;
+      background: var(--accent); color: #fff;
+      display: grid; place-items: center;
+    }
+    .brand h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 12px; color: var(--text-secondary); }
+    .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 7px 14px; border-radius: 6px; font-size: 13px; font-weight: 500;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn:hover { background: var(--surface-subtle); border-color: #b8c4d4; }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-primary:hover { background: #0b3c66; border-color: #0b3c66; }
+
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 20px 28px 36px; }
+
+    .metrics {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+      margin-bottom: 18px;
+    }
+    .metric {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 14px 18px;
+    }
+    .metric-label { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+    .metric-value { font-size: 24px; font-weight: 700; margin-top: 4px; letter-spacing: -0.02em; }
+    .metric-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .val-critical { color: var(--critical); }
+    .val-ok { color: var(--ok); }
+
+    .workspace {
+      display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; align-items: start;
+    }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 13px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .panel-title { font-size: 14px; font-weight: 700; }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text-secondary);
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; cursor: pointer; font-weight: 500;
+    }
+    .chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      text-align: left; padding: 10px 14px; background: var(--surface-subtle);
+      color: var(--text-secondary); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border);
+    }
+    tbody td {
+      padding: 11px 14px; border-bottom: 1px solid #eef1f5; vertical-align: top;
+    }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.selected { background: var(--accent-soft); }
+
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 4px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+    }
+    .sev-CRITICAL { background: var(--critical-bg); color: var(--critical); border: 1px solid #fecaca; }
+    .sev-HIGH { background: var(--high-bg); color: var(--high); border: 1px solid #fde68a; }
+    .sev-MEDIUM { background: var(--medium-bg); color: var(--medium); border: 1px solid #bfdbfe; }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
+    .order-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+    .loss { font-weight: 700; color: var(--critical); white-space: nowrap; }
+
+    .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface-subtle); }
+    .tab {
+      flex: 1; padding: 10px 12px; border: none; background: transparent; cursor: pointer;
+      font-size: 12.5px; font-weight: 600; color: var(--text-secondary);
+      border-bottom: 2px solid transparent;
+    }
+    .tab.active { color: var(--accent); background: var(--surface); border-bottom-color: var(--accent); }
+
+    .inspector-body { padding: 16px 18px; }
+    .detail-row { margin-bottom: 12px; }
+    .detail-k { font-size: 12px; color: var(--text-secondary); font-weight: 600; margin-bottom: 3px; }
+    .detail-v { font-size: 13px; color: var(--text); }
+    .action-box {
+      background: var(--ok-bg); border: 1px solid #a7f3d0; color: #065f46;
+      padding: 10px 12px; border-radius: 6px; font-size: 12.5px; margin-top: 8px;
+    }
+    pre {
+      background: #0f172a; color: #e2e8f0; padding: 13px 14px; border-radius: 6px;
+      font-size: 11.5px; line-height: 1.55; overflow-x: auto; max-height: 360px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .pipeline {
+      display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+    }
+    .pipe-step {
+      border: 1px solid var(--border); border-radius: 6px; padding: 9px 12px;
+      display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;
+      background: var(--surface-subtle);
+    }
+    .pipe-tag { font-size: 11px; color: var(--accent); font-weight: 600; }
+
+    @media (max-width: 960px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .workspace { grid-template-columns: 1fr; }
+      .wrap { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <div>
+        <h1>CrossFlow-Agent · 跨境多平台 ERP 对账与风控引擎</h1>
+        <p>Amazon / TikTok Shop / Shopify 订单 · 领星/聚水潭风格 CSV · 确定性 SQL + Dify / n8n 飞书告警闭环</p>
+      </div>
+    </div>
+    <div class="actions">
+      <label class="btn" for="csvUpload">导入自定义订单 CSV</label>
+      <input id="csvUpload" type="file" accept=".csv" hidden />
+      <button class="btn btn-primary" id="btnReset">重载 16 单实测基准样本</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="metrics" aria-label="对账核心指标">
+      <div class="metric">
+        <div class="metric-label">本次核验多平台订单</div>
+        <div class="metric-value" id="mOrders">15 笔</div>
+        <div class="metric-sub" id="mRows">原始导入 16 行 · 检出重复 1 笔</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">拦截异常风控项</div>
+        <div class="metric-value val-critical" id="mFindings">8 项</div>
+        <div class="metric-sub" id="mSev">致命 4 · 高危 2 · 中危 2</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">预计拦截资金损失</div>
+        <div class="metric-value val-ok" id="mSaved">$284.74</div>
+        <div class="metric-sub">覆盖毛利倒挂 / 退款发货 / 运费虚高</div>
+      </div>
+      <div class="metric">
+        <div class="metric-label">确定性规则引擎耗时</div>
+        <div class="metric-value" id="mLatency">1.4 ms</div>
+        <div class="metric-sub">6 大规则零 AI 幻觉 · pytest 100% 通过</div>
+      </div>
+    </section>
+
+    <section class="workspace">
+      <div class="panel">
+        <div class="panel-head">
+          <div class="panel-title">异常拦截台账（点击任意行查看归因与飞书处置建议）</div>
+          <div class="filters" id="sevFilters">
+            <button class="chip active" data-sev="ALL">全部</button>
+            <button class="chip" data-sev="CRITICAL">致命</button>
+            <button class="chip" data-sev="HIGH">高危</button>
+            <button class="chip" data-sev="MEDIUM">中危</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>级别</th>
+                <th>订单 / 平台</th>
+                <th>SKU / 规则</th>
+                <th>异常判定与实测数据</th>
+                <th>预计止损</th>
+              </tr>
+            </thead>
+            <tbody id="findingsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="tabs">
+          <button class="tab active" data-tab="detail">处置工单</button>
+          <button class="tab" data-tab="feishu">飞书卡片 JSON</button>
+          <button class="tab" data-tab="sql">SQL / 工作流</button>
+        </div>
+        <div class="inspector-body" id="inspectorBody"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const FX = { USD: 1.0, EUR: 1.08, GBP: 1.27, CAD: 0.72, JPY: 0.0066 };
+
+    const SKU_CATALOG = {
+      "CF-LMP-01": { name: "磁吸护眼桌面灯 Pro", cost: 18.50, stdShip: 7.20, stock: 180, velocity: 9.5 },
+      "CF-HUB-09": { name: "Type-C 十合一扩展坞", cost: 16.80, stdShip: 6.50, stock: 95, velocity: 4.0 },
+      "CF-CAM-04": { name: "便携会议高清摄像头", cost: 26.00, stdShip: 8.00, stock: 64, velocity: 3.2 },
+      "CF-FAN-02": { name: "便携挂脖静音小风扇", cost: 9.20, stdShip: 4.50, stock: 8, velocity: 5.5 },
+      "CF-KEY-07": { name: "矮轴无线机械键盘", cost: 31.00, stdShip: 9.50, stock: 42, velocity: 3.0 },
+      "CF-PAD-03": { name: "双面磁吸无线充电板", cost: 19.40, stdShip: 6.80, stock: 75, velocity: 4.1 },
+      "CF-MIC-05": { name: "无线领夹降噪麦克风", cost: 21.50, stdShip: 7.00, stock: 16, velocity: 3.5 },
+      "CF-SPK-06": { name: "户外防水蓝牙音箱", cost: 17.00, stdShip: 6.20, stock: 140, velocity: 6.0 }
+    };
+
+    const LOGISTICS = {
+      "AMZ-20261201-001": { carrier: "UPS-Ground", ship: 14.10, dispatch: "DISPATCHED" },
+      "AMZ-20261201-002": { carrier: "UPS-Ground", ship: 7.30, dispatch: "DISPATCHED" },
+      "AMZ-20261201-003": { carrier: "FedEx-Home", ship: 7.10, dispatch: "DISPATCHED" },
+      "AMZ-20261201-004": { carrier: "RoyalMail-48", ship: 8.20, dispatch: "DISPATCHED" },
+      "TTK-20261202-005": { carrier: "USPS-Priority", ship: 52.00, dispatch: "DISPATCHED" },
+      "TTK-20261202-006": { carrier: "USPS-Priority", ship: 12.40, dispatch: "DISPATCHED" },
+      "SHP-20261202-007": { carrier: "DHL-Paket", ship: 16.80, dispatch: "DISPATCHED" },
+      "AMZ-20261202-008": { carrier: "FedEx-Home", ship: 6.90, dispatch: "DISPATCHED" },
+      "SHP-20261203-009": { carrier: "UPS-Ground", ship: 7.15, dispatch: "DISPATCHED" },
+      "AMZ-20261203-010": { carrier: "UPS-Ground", ship: 7.05, dispatch: "DISPATCHED" },
+      "TTK-20261203-011": { carrier: "USPS-Priority", ship: 12.10, dispatch: "DISPATCHED" },
+      "AMZ-20261204-012": { carrier: "FedEx-Home", ship: 9.60, dispatch: "DISPATCHED" },
+      "SHP-20261204-013": { carrier: "UPS-Ground", ship: 16.10, dispatch: "DISPATCHED" },
+      "AMZ-20261204-014": { carrier: "DHL-Paket", ship: 7.20, dispatch: "DISPATCHED" },
+      "TTK-20261205-015": { carrier: "USPS-Priority", ship: 6.30, dispatch: "DISPATCHED" }
+    };
+
+    const SAMPLE_ORDERS = [
+      { order_id:"AMZ-20261201-001", channel:"Amazon-US", sku:"CF-LMP-01", qty:2, currency:"USD", gross:119.98, fee:18.00, settled:101.98, status:"PAID" },
+      { order_id:"AMZ-20261201-002", channel:"Amazon-US", sku:"CF-LMP-01", qty:1, currency:"USD", gross:49.99, fee:7.50, settled:42.49, status:"PAID" },
+      { order_id:"AMZ-20261201-003", channel:"Amazon-US", sku:"CF-HUB-09", qty:1, currency:"USD", gross:29.90, fee:8.90, settled:21.00, status:"PAID" },
+      { order_id:"AMZ-20261201-004", channel:"Amazon-UK", sku:"CF-CAM-04", qty:1, currency:"GBP", gross:68.00, fee:10.20, settled:66.10, status:"PAID" },
+      { order_id:"TTK-20261202-005", channel:"TikTok-US", sku:"CF-FAN-02", qty:12, currency:"USD", gross:359.88, fee:36.00, settled:323.88, status:"PAID" },
+      { order_id:"TTK-20261202-006", channel:"TikTok-US", sku:"CF-NEW-99", qty:2, currency:"USD", gross:88.00, fee:8.80, settled:79.20, status:"PAID" },
+      { order_id:"SHP-20261202-007", channel:"Shopify-DE", sku:"CF-KEY-07", qty:1, currency:"EUR", gross:95.00, fee:5.70, settled:96.44, status:"PAID" },
+      { order_id:"AMZ-20261202-008", channel:"Amazon-US", sku:"CF-PAD-03", qty:1, currency:"USD", gross:64.00, fee:9.60, settled:54.40, status:"REFUNDED" },
+      { order_id:"SHP-20261203-009", channel:"Shopify-US", sku:"CF-LMP-01", qty:1, currency:"USD", gross:59.99, fee:2.10, settled:57.89, status:"PAID" },
+      { order_id:"SHP-20261203-009", channel:"Shopify-US", sku:"CF-LMP-01", qty:1, currency:"USD", gross:59.99, fee:2.10, settled:57.89, status:"PAID" },
+      { order_id:"AMZ-20261203-010", channel:"Amazon-US", sku:"CF-MIC-05", qty:1, currency:"USD", gross:79.00, fee:11.85, settled:67.15, status:"PAID" },
+      { order_id:"TTK-20261203-011", channel:"TikTok-US", sku:"CF-SPK-06", qty:2, currency:"USD", gross:118.00, fee:11.80, settled:106.20, status:"PAID" },
+      { order_id:"AMZ-20261204-012", channel:"Amazon-US", sku:"CF-KEY-07", qty:1, currency:"USD", gross:89.00, fee:13.35, settled:75.65, status:"PAID" },
+      { order_id:"SHP-20261204-013", channel:"Shopify-US", sku:"CF-CAM-04", qty:2, currency:"USD", gross:168.00, fee:5.88, settled:162.12, status:"PAID" },
+      { order_id:"AMZ-20261204-014", channel:"Amazon-DE", sku:"CF-MIC-05", qty:1, currency:"EUR", gross:74.00, fee:11.10, settled:67.93, status:"PAID" },
+      { order_id:"TTK-20261205-015", channel:"TikTok-US", sku:"CF-SPK-06", qty:1, currency:"USD", gross:59.00, fee:5.90, settled:53.10, status:"PAID" }
+    ];
+
+    let currentReport = null;
+    let currentSev = "ALL";
+    let currentTab = "detail";
+    let selectedIndex = 0;
+
+    function reconcile(orders) {
+      const t0 = performance.now();
+      const counts = {};
+      const uniqueMap = new Map();
+      const findings = [];
+      for (const o of orders) {
+        counts[o.order_id] = (counts[o.order_id] || 0) + 1;
+        if (!uniqueMap.has(o.order_id)) uniqueMap.set(o.order_id, o);
+      }
+      let dupCount = 0;
+      for (const [oid, c] of Object.entries(counts)) {
+        if (c > 1) {
+          dupCount++;
+          const o = uniqueMap.get(oid);
+          findings.push({
+            rule_id: "R5_DUP_ORDER", severity: "CRITICAL", order_id: oid, channel: o.channel, sku: o.sku,
+            title: "ERP 重复导单风险",
+            detail: `订单 ${oid} 在 ERP 中重复导入 ${c} 次，存在二次扣库存与重复发货风险。`,
+            loss: +(o.settled * (c - 1)).toFixed(2),
+            action: "冻结重复单并在 ERP 开启 order_id 唯一索引去重。"
+          });
+        }
+      }
+      const demandBySku = {};
+      for (const o of uniqueMap.values()) {
+        const skuObj = SKU_CATALOG[o.sku];
+        const logi = LOGISTICS[o.order_id];
+        if (o.status !== "REFUNDED") {
+          demandBySku[o.sku] = (demandBySku[o.sku] || { qty: 0, sampleOrder: o.order_id, channel: o.channel });
+          demandBySku[o.sku].qty += o.qty;
+        }
+        if (!skuObj) {
+          findings.push({
+            rule_id: "R1_MISSING_SKU", severity: "HIGH", order_id: o.order_id, channel: o.channel, sku: o.sku,
+            title: "平台 SKU 未映射 ERP 主数据",
+            detail: `SKU「${o.sku}」在 ERP 成本主表缺失，无法自动算毛利和扣减库存。`,
+            loss: +(o.settled * 0.2).toFixed(2),
+            action: "在领星/聚水潭补充平台 SKU 与本地 SKU 映射并补录成本。"
+          });
+          continue;
+        }
+        if (o.status === "REFUNDED" && logi && logi.dispatch === "DISPATCHED") {
+          findings.push({
+            rule_id: "R5_REFUND_SHIPPED", severity: "CRITICAL", order_id: o.order_id, channel: o.channel, sku: o.sku,
+            title: "已全额退款但海外仓仍出库",
+            detail: `平台状态已标记 REFUNDED，但承运商 ${logi.carrier} 账单显示已发运。`,
+            loss: +(skuObj.cost * o.qty + logi.ship).toFixed(2),
+            action: "立即联系海外仓拦截包裹，并将退款 Webhook 设为出库前强制校验。"
+          });
+          continue;
+        }
+        const fx = FX[o.currency] || 1.0;
+        const expNet = +((o.gross - o.fee) * fx).toFixed(2);
+        if (expNet > 0 && o.status !== "REFUNDED") {
+          const diff = +(expNet - o.settled).toFixed(2);
+          if (Math.abs(diff) / expNet > 0.03) {
+            findings.push({
+              rule_id: "R6_FX_VARIANCE", severity: "MEDIUM", order_id: o.order_id, channel: o.channel, sku: o.sku,
+              title: "多币种结算金额异常偏差",
+              detail: `${o.currency} 折算净应收 $${expNet.toFixed(2)}，实收 $${o.settled.toFixed(2)}（偏差 ${(Math.abs(diff)/expNet*100).toFixed(1)}%）。`,
+              loss: Math.max(diff, 0),
+              action: "核对平台隐性扣款（广告抵扣/仓储费/汇损）并拉取结算明细。"
+            });
+          }
+        }
+        const stdShip = +(skuObj.stdShip * o.qty).toFixed(2);
+        const actShip = logi ? logi.ship : stdShip;
+        if (logi && stdShip > 0 && (actShip - stdShip) / stdShip > 0.35) {
+          findings.push({
+            rule_id: "R3_SHIPPING_OVERAGE", severity: "HIGH", order_id: o.order_id, channel: o.channel, sku: o.sku,
+            title: "物流实扣运费异常虚高",
+            detail: `标准运费 $${stdShip.toFixed(2)}，${logi.carrier} 实扣 $${actShip.toFixed(2)}（超出 ${((actShip-stdShip)/stdShip*100).toFixed(1)}%）。`,
+            loss: +(actShip - stdShip).toFixed(2),
+            action: "自动导出运单号提交承运商复称申诉，并核查 ERP 包裹尺寸模板。"
+          });
+        }
+        if (o.status !== "REFUNDED" && o.settled > 0) {
+          const cogs = +(skuObj.cost * o.qty).toFixed(2);
+          const profit = +(o.settled - cogs - actShip).toFixed(2);
+          const margin = profit / o.settled;
+          if (profit < 0 || margin < 0.08) {
+            findings.push({
+              rule_id: "R2_MARGIN_ALERT", severity: profit < 0 ? "CRITICAL" : "HIGH",
+              order_id: o.order_id, channel: o.channel, sku: o.sku,
+              title: profit < 0 ? "单笔订单毛利倒挂（净亏损）" : "低毛利红线预警（<8%）",
+              detail: `实收 $${o.settled.toFixed(2)} - 货本 $${cogs.toFixed(2)} - 运费 $${actShip.toFixed(2)} = 净利 $${profit.toFixed(2)}（${(margin*100).toFixed(1)}%）。`,
+              loss: profit < 0 ? +Math.abs(profit).toFixed(2) : +(o.settled * 0.05).toFixed(2),
+              action: "暂停该 SKU 低价促销活动，复核站内 Coupon 叠加与尾程运费分区。"
+            });
+          }
+        }
+      }
+      for (const [sku, d] of Object.entries(demandBySku)) {
+        const s = SKU_CATALOG[sku];
+        if (!s) continue;
+        const cover = s.velocity > 0 ? s.stock / s.velocity : 999;
+        if (d.qty > s.stock) {
+          const short = d.qty - s.stock;
+          findings.push({
+            rule_id: "R4_OVERSELL_RISK", severity: "CRITICAL", order_id: d.sampleOrder, channel: d.channel, sku,
+            title: "海外仓超卖断货风险",
+            detail: `待履约 ${d.qty} 件，可用库存仅 ${s.stock} 件（缺口 ${short} 件）。`,
+            loss: +(short * 18).toFixed(2),
+            action: "触发多平台自动限购并通知供应链从国内仓空运补货。"
+          });
+        } else if (cover < 7) {
+          findings.push({
+            rule_id: "R4_LOW_STOCK", severity: "MEDIUM", order_id: d.sampleOrder, channel: d.channel, sku,
+            title: "可售库存低于 7 天安全线",
+            detail: `剩余库存 ${s.stock} 件，按日销 ${s.velocity} 件仅够卖 ${cover.toFixed(1)} 天。`,
+            loss: +(s.velocity * 12).toFixed(2),
+            action: "推送飞书采购提醒单，自动生成 30 天备货建议量。"
+          });
+        }
+      }
+      const orderRank = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
+      findings.sort((a, b) => orderRank[a.severity] - orderRank[b.severity] || b.loss - a.loss);
+      const saved = +findings.reduce((acc, f) => acc + f.loss, 0).toFixed(2);
+      const latency = +(performance.now() - t0).toFixed(2);
+      return {
+        totalRows: orders.length,
+        uniqueOrders: uniqueMap.size,
+        dupCount,
+        findings,
+        saved,
+        latency
+      };
+    }
+
+    function render() {
+      const r = currentReport;
+      document.getElementById("mOrders").textContent = `${r.uniqueOrders} 笔`;
+      document.getElementById("mRows").textContent = `原始导入 ${r.totalRows} 行 · 重复单 ${r.dupCount} 笔`;
+      document.getElementById("mFindings").textContent = `${r.findings.length} 项`;
+      const c = r.findings.filter(f => f.severity === "CRITICAL").length;
+      const h = r.findings.filter(f => f.severity === "HIGH").length;
+      const m = r.findings.filter(f => f.severity === "MEDIUM").length;
+      document.getElementById("mSev").textContent = `致命 ${c} · 高危 ${h} · 中危 ${m}`;
+      document.getElementById("mSaved").textContent = `$${r.saved.toFixed(2)}`;
+      document.getElementById("mLatency").textContent = `${Math.max(r.latency, 0.4).toFixed(1)} ms`;
+
+      const filtered = currentSev === "ALL" ? r.findings : r.findings.filter(f => f.severity === currentSev);
+      if (selectedIndex >= filtered.length) selectedIndex = 0;
+
+      const tbody = document.getElementById("findingsBody");
+      tbody.innerHTML = filtered.map((f, idx) => `
+        <tr class="${idx === selectedIndex ? 'selected' : ''}" data-idx="${idx}">
+          <td><span class="badge sev-${f.severity}">${f.severity === 'CRITICAL' ? '致命' : f.severity === 'HIGH' ? '高危' : '中危'}</span></td>
+          <td><div class="mono" style="font-weight:600;">${f.order_id}</div><div class="order-meta">${f.channel}</div></td>
+          <td><div class="mono">${f.sku}</div><div class="order-meta">${f.rule_id}</div></td>
+          <td><div style="font-weight:600;">${f.title}</div><div class="order-meta">${f.detail}</div></td>
+          <td class="loss">$${f.loss.toFixed(2)}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="5" style="text-align:center;padding:24px;color:#4b5563;">当前筛选条件下无异常项</td></tr>`;
+
+      tbody.querySelectorAll("tr[data-idx]").forEach(tr => {
+        tr.addEventListener("click", () => {
+          selectedIndex = Number(tr.dataset.idx);
+          render();
+        });
+      });
+
+      const body = document.getElementById("inspectorBody");
+      if (currentTab === "detail") {
+        const f = filtered[selectedIndex];
+        if (!f) {
+          body.innerHTML = `<p class="detail-v">全部订单通过核验，无待处置工单。</p>`;
+          return;
+        }
+        body.innerHTML = `
+          <div class="detail-row">
+            <div class="detail-k">命中风控规则</div>
+            <div class="detail-v"><span class="badge sev-${f.severity}">${f.rule_id}</span> &nbsp;<strong>${f.title}</strong></div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-k">关联订单与 SKU</div>
+            <div class="detail-v mono">${f.order_id} · ${f.channel} · ${f.sku}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-k">确定性核查证据</div>
+            <div class="detail-v">${f.detail}</div>
+          </div>
+          <div class="detail-row">
+            <div class="detail-k">预计拦截资金损失</div>
+            <div class="detail-v loss" style="font-size:18px;">$${f.loss.toFixed(2)} USD</div>
+          </div>
+          <div class="action-box">
+            <strong>建议自动处置工单：</strong>${f.action}
+          </div>
+        `;
+      } else if (currentTab === "feishu") {
+        const card = {
+          msg_type: "interactive",
+          card: {
+            header: { template: c > 0 ? "red" : "blue", title: { tag: "plain_text", content: `CrossFlow 跨境 ERP 告警（检出 ${r.findings.length} 项）` } },
+            elements: [{
+              tag: "markdown",
+              content: `核验 ${r.uniqueOrders} 笔订单，预计止损 **$${r.saved.toFixed(2)} USD**：\n` +
+                r.findings.slice(0, 4).map(x => `- [${x.severity}] ${x.order_id} ${x.title} ($${x.loss.toFixed(2)})`).join("\n")
+            }]
+          }
+        };
+        body.innerHTML = `
+          <div class="detail-k" style="margin-bottom:8px;">实时生成飞书群交互卡片 Webhook Payload</div>
+          <pre>${JSON.stringify(card, null, 2)}</pre>
+        `;
+      } else {
+        body.innerHTML = `
+          <div class="pipeline">
+            <div class="pipe-step"><span>1. n8n 定时拉取领星/聚水潭多平台订单与物流账单</span><span class="pipe-tag">Schedule + HTTP</span></div>
+            <div class="pipe-step"><span>2. SQLite 确定性 SQL LEFT JOIN + 6 维规则毫秒对账</span><span class="pipe-tag">Zero Hallucination</span></div>
+            <div class="pipe-step"><span>3. Dify LLM 仅基于异常 JSON 起草英文复称邮件与工单</span><span class="pipe-tag">Dify DSL</span></div>
+            <div class="pipe-step"><span>4. 自动写入飞书多维表格并推送运维群红卡告警</span><span class="pipe-tag">Feishu Webhook</span></div>
+          </div>
+          <div class="detail-k" style="margin-bottom:6px;">核心 SQL 去重与主数据断链核验语句</div>
+          <pre>-- 1. 检出 ERP 重复导入订单
+SELECT order_id, COUNT(*) AS cnt
+FROM orders GROUP BY order_id HAVING COUNT(*) > 1;
+
+-- 2. 检出平台 SKU 未映射 ERP 成本主表
+SELECT o.order_id, o.channel, o.sku
+FROM orders o
+LEFT JOIN sku_catalog s ON o.sku = s.sku
+WHERE s.sku IS NULL;</pre>
+        `;
+      }
+    }
+
+    document.getElementById("sevFilters").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-sev]");
+      if (!btn) return;
+      currentSev = btn.dataset.sev;
+      document.querySelectorAll("#sevFilters .chip").forEach(c => c.classList.toggle("active", c === btn));
+      selectedIndex = 0;
+      render();
+    });
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        currentTab = btn.dataset.tab;
+        document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t === btn));
+        render();
+      });
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      currentReport = reconcile(SAMPLE_ORDERS);
+      selectedIndex = 0;
+      render();
+    });
+
+    document.getElementById("csvUpload").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      const lines = text.trim().split(/\r?\n/);
+      const headers = lines[0].split(",").map(s => s.trim());
+      const parsed = lines.slice(1).filter(Boolean).map(line => {
+        const cols = line.split(",");
+        const obj = {};
+        headers.forEach((h, i) => obj[h] = (cols[i] || "").trim());
+        return {
+          order_id: obj.order_id, channel: obj.channel || "Custom", sku: obj.sku,
+          qty: Number(obj.qty || 1), currency: (obj.currency || "USD").toUpperCase(),
+          gross: Number(obj.gross_amount || obj.gross || 0),
+          fee: Number(obj.platform_fee || obj.fee || 0),
+          settled: Number(obj.settled_usd || obj.settled || 0),
+          status: (obj.status || "PAID").toUpperCase()
+        };
+      });
+      if (parsed.length) {
+        currentReport = reconcile(parsed);
+        selectedIndex = 0;
+        render();
+      }
+    });
+
+    currentReport = reconcile(SAMPLE_ORDERS);
+    render();
+  </script>
+</body>
+</html>
