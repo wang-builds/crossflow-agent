@@ -99,11 +99,12 @@
 
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     thead th {
-      text-align: left; padding: 10px 14px; background: var(--surface-subtle);
+      text-align: left; padding: 10px 12px; background: var(--surface-subtle);
       color: var(--text-secondary); font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--border);
+      white-space: nowrap;
     }
     tbody td {
-      padding: 11px 14px; border-bottom: 1px solid #eef1f5; vertical-align: top;
+      padding: 11px 12px; border-bottom: 1px solid #eef1f5; vertical-align: top;
     }
     tbody tr { cursor: pointer; }
     tbody tr:hover { background: #f8fafc; }
@@ -111,7 +112,7 @@
 
     .badge {
       display: inline-block; padding: 2px 7px; border-radius: 4px;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
     }
     .sev-CRITICAL { background: var(--critical-bg); color: var(--critical); border: 1px solid #fecaca; }
     .sev-HIGH { background: var(--high-bg); color: var(--high); border: 1px solid #fde68a; }
